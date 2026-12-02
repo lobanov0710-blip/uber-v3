@@ -3,6 +3,8 @@ import { adminCan, resolveAdminAccess } from './adminAuthorization.js';
 import { assignmentCandidateFromRow, getOrderAssignmentState } from './orderAssignmentRepository.js';
 import { listAdminOrderRows, listAssignmentOptionRows, auditAssignmentRead } from './adminAssignmentReadRepository.js';
 
+import { matchesWorkRegion, workRegionName } from './workRegions.js';
+
 const orderIdPattern = /^[A-Za-z0-9_-]{8,120}$/;
 const driverIdPattern = /^staff_[A-Za-z0-9_-]{8,94}$/;
 const vehicleIdPattern = /^vehicle_[A-Za-z0-9_-]{8,100}$/;
@@ -11,9 +13,15 @@ const encode = value => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(
 
 function query(params, scope, optionsRead) {
   if (!(params instanceof URLSearchParams)) return null;
-  for (const key of params.keys()) if (!(optionsRead ? ['limit','cursor'] : ['status','limit','cursor']).includes(key) || params.getAll(key).length !== 1) return null;
+  for (const key of params.keys()) if (!(optionsRead ? ['limit','cursor','pickupRegion','dropoffRegion'] : ['status','limit','cursor']).includes(key) || params.getAll(key).length !== 1) return null;
   const status = params.get('status') ?? '';
   if (!(params.has('status') ? ['new','taken','in_progress'] : ['']).includes(status)) return null;
+  const pickupRegion = params.get('pickupRegion');
+  const dropoffRegion = params.get('dropoffRegion');
+  const hasRegions = pickupRegion !== null || dropoffRegion !== null;
+  if (hasRegions && (!optionsRead || !workRegionName(pickupRegion) || !workRegionName(dropoffRegion)
+      || pickupRegion === dropoffRegion)) return null;
+  const cursorScope = hasRegions ? `${scope}:${pickupRegion}:${dropoffRegion}` : scope;
   const limitText = params.get('limit');
   if (limitText !== null && !/^(?:[1-9]|[1-4][0-9]|50)$/.test(limitText)) return null;
   const limit = limitText === null ? 20 : Number(limitText);
@@ -24,13 +32,13 @@ function query(params, scope, optionsRead) {
     try {
       const value = JSON.parse(atob(token.replace(/-/g, '+').replace(/_/g, '/')));
       if (!Array.isArray(value) || encode(value) !== token || value.length !== (optionsRead ? 4 : 3)
-          || value[0] !== scope || value[1] !== (optionsRead ? optionsRead : status)) return null;
+          || value[0] !== cursorScope || value[1] !== (optionsRead ? optionsRead : status)) return null;
       keys = value.slice(2);
       if (keys.some(key => typeof key !== 'string')) return null;
       if (optionsRead ? !driverIdPattern.test(keys[0]) || !vehicleIdPattern.test(keys[1]) : !orderIdPattern.test(keys[0])) return null;
     } catch { return null; }
   }
-  return { status, limit, keys };
+  return { status, limit, keys, cursorScope, dropoffRegion };
 }
 
 async function authorization(env, user, options, required) {
@@ -87,10 +95,12 @@ export async function getAdminAssignmentOptions(env, user, orderId, params = new
     candidates.push({ driverId: row.staff_account_id, fullName: row.full_name, vehicleId: row.vehicle_id,
       make: row.make, model: row.model, plate: row.plate, status: candidate?.vehicleStatus ?? null,
       availability: { state: candidate?.availabilityState ?? 'off_line', activeVehicleId: candidate?.activeVehicleId ?? null },
-      eligible: blockers.length === 0, blockers });
+      eligible: blockers.length === 0, blockers,
+      ...(blockers.length === 0 && matchesWorkRegion(row.region, page.dropoffRegion)
+        ? { onWayHome: true } : {}) });
   }
   const last = selected.at(-1);
-  const nextCursor = rows.length > page.limit ? encode(['admin.assignment-options.v1', orderId, last.staff_account_id, last.vehicle_id]) : null;
+  const nextCursor = rows.length > page.limit ? encode([page.cursorScope, orderId, last.staff_account_id, last.vehicle_id]) : null;
   await audit(env, auth.access, 'admin.assignment_options_read', orderId, options);
   return { ok: true, orderId, orderRevision: order.orderRevision, options: candidates, nextCursor };
 }
