@@ -17,7 +17,7 @@ export async function listAdminOrderRows(env, { status, after, limit }) {
 
 export async function listAssignmentOptionRows(env, { driverAfter, vehicleAfter, limit }) {
   const result = await env.DB.prepare(`
-    SELECT p.staff_account_id, p.full_name,
+    SELECT p.staff_account_id, p.full_name, p.region,
       v.id AS vehicle_id, v.make, v.model, v.plate, ${ASSIGNMENT_ELIGIBILITY_COLUMNS}
     FROM driver_profiles p JOIN staff_accounts sa ON sa.id=p.staff_account_id
       JOIN vehicles v ON v.driver_id=p.staff_account_id

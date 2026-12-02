@@ -60,6 +60,38 @@ test('actual HTTP minimal orders and options need only operational grants, with 
   const audits=DB.sqlite.prepare("SELECT action,target_id,request_id FROM audit_events WHERE action LIKE 'admin.%_read'").all();minimal(audits);assert.ok(audits.every(x=>x.request_id.startsWith('req_')));
 });
 
+test('return-home badge needs a distinct route and an eligible driver with a matching region',async t=>{
+  const {DB,send,token}=await setup(t);
+  const route='pickupRegion=rumow&dropoffRegion=runiz';
+  DB.sqlite.prepare('UPDATE driver_profiles SET region=?').run(' Нижегородская область ');
+  const choices=await send(optionsPath+'?'+route,token);
+  assert.equal(choices.status,200);
+  assert.equal(choices.body.options.length,2);
+  assert.ok(choices.body.options.every(option=>option.eligible&&option.onWayHome===true));
+  assert.equal(JSON.stringify(choices.body).includes('Нижегородская область'),false);
+  const unmarked=await send(optionsPath,token);
+  assert.deepEqual(unmarked.body.options,choices.body.options.map(({onWayHome,...row})=>row));
+  const reverse=await send(optionsPath+'?pickupRegion=runiz&dropoffRegion=rumow',token);
+  assert.equal(reverse.status,200);
+  assert.ok(reverse.body.options.every(option=>!('onWayHome' in option)));
+  for (const query of ['pickupRegion=rumow','pickupRegion=rumow&dropoffRegion=rumow',
+      'pickupRegion=ruxxx&dropoffRegion=runiz','pickupRegion=rumow&dropoffRegion=runiz&dropoffRegion=rumow']) {
+    assert.equal((await send(optionsPath+'?'+query,token)).status,400);
+  }
+  const first=await send(optionsPath+'?limit=1&'+route,token);
+  assert.ok(first.body.nextCursor);
+  assert.equal((await send(optionsPath+'?limit=1&cursor='+first.body.nextCursor,token)).status,400);
+  const continuation=await send(optionsPath+'?limit=1&'+route+'&cursor='+first.body.nextCursor,token);
+  assert.equal(continuation.body.options[0].onWayHome,true);
+  DB.sqlite.prepare('UPDATE driver_profiles SET region=NULL').run();
+  assert.ok((await send(optionsPath+'?'+route,token)).body.options.every(option=>!('onWayHome' in option)));
+  DB.sqlite.prepare('UPDATE driver_profiles SET region=?').run('Нижегородская область');
+  DB.sqlite.prepare("UPDATE vehicles SET status='suspended' WHERE id=?").run(car);
+  const blocked=(await send(optionsPath+'?'+route,token)).body.options.find(option=>option.vehicleId===car);
+  assert.equal(blocked.eligible,false);
+  assert.equal('onWayHome' in blocked,false);
+});
+
 test('keyset orders enumerate more than legacy 1000 with no duplicate, omission or hidden cutoff',async t=>{
   const {DB,send,token}=await setup(t);DB.sqlite.exec('BEGIN');for(let i=0;i<1105;i++)order(DB,'order_page'+String(i).padStart(5,'0'));DB.sqlite.exec('COMMIT');
   let cursor=null;const ids=[];do {
