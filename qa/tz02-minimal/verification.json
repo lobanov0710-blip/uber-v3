@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-09",
+  "baseline": {
+    "source": "owner-supplied bundle",
+    "sha256": "086b24e48f08a2eb771adfa8cd146310febac8e71f5d1237039f3ba5276c701b",
+    "bytes": 664283,
+    "gitCommit": null,
+    "liveByteMatchVerified": false
+  },
+  "output": {
+    "file": "worker.tz02.mjs",
+    "sha256": "e6024ceeda4010ddc2ab6d96e2fca3e767f2aef5b324f1426d9a23639dd930dc",
+    "bytes": 670542
+  },
+  "sourceCommit": "9de1904aadfc2f0910bb7eecb0b6cd02582ee5b2",
+  "reviewedSources": [
+    {
+      "path": "src/core/ownerPhoneTz02Status.js",
+      "blobSha": "c1e0313cbe59c10fdd4a5128d3af8afe52a2b8db"
+    },
+    {
+      "path": "src/core/trustedVehicleAdmission.js",
+      "blobSha": "299a3d890b2f530267fbd99016a94b23948ef4f2"
+    },
+    {
+      "path": "src/core/passengerOrderStatusV2.js",
+      "blobSha": "c802c7a083b95192e5bc01aa0e7848ca156fc3a3"
+    }
+  ],
+  "checks": {
+    "runner": "Node 24.22.3 / Python SQLite, offline",
+    "result": "LOCAL_PASS",
+    "nodeValueAssertions": 170,
+    "sqliteReducedModelCases": 32,
+    "migrationCompatibility": "0001-0024, empty local DB",
+    "reviewedSourceLogicMatches": true,
+    "networkRequests": 0,
+    "nativeWorkerdD1Tested": false,
+    "liveApiTested": false
+  },
+  "remote": {
+    "workerDeploy": false,
+    "d1Writes": false,
+    "secretChanges": false,
+    "fixturesChanged": false,
+    "merged": false
+  }
+}
